@@ -108,19 +108,44 @@ body {
 			<img id="status-splash" class="show-image--false fullsize--true use-filter--true" src="index.png" alt="">
 			<progress id="status-progress"></progress>
 			<div id="status-notice"></div>
+			<style>
+				#status > progress#status-progress { display: none !important; }
+				#laden { width: 80%; max-width: 480px; text-align: center; color: #f4e8cd; font: 600 24px/1.4 'Noto Sans', Arial, sans-serif; }
+				#laden img { width: 140px; border-radius: 28px; }
+				#laden b { display: block; font-size: 34px; margin: 16px 0 20px; }
+				#laden div { height: 26px; border-radius: 13px; background: #241a2b; border: 3px solid #c79a5a; overflow: hidden; }
+				#laden i { display: block; height: 100%; width: 0; background: #e9a93a; }
+				#laden p { margin: 16px 0 0; }
+				#laden small { display: block; font-size: 19px; font-weight: 400; margin-top: 8px; }
+			</style>
+			<div id="laden"><img src="index.180x180.png" alt=""><b>Moosbachtal</b><div><i id="laden-balken"></i></div><p id="laden-text">Wird geladen …</p><small>Beim ersten Mal dauert es ein wenig. Danach geht es schnell.</small></div>
 		</div>
 
 		<script>
 // Die grosse Programmdatei liegt gepackt in zwei Stuecken und wird hier zusammengesetzt.
 (function () {
-	const holen = window.fetch.bind(window);
+	const holen = window.fetch.bind(window), gesamt = 16674910;
+	let da = 0;
+	async function laden(n) {
+		const r = await holen(n);
+		if (!r.ok) throw new Error('Laden fehlgeschlagen: ' + n);
+		const stuecke = [], leser = r.body.getReader();
+		for (;;) {
+			const t = await leser.read();
+			if (t.done) return new Blob(stuecke);
+			stuecke.push(t.value);
+			da += t.value.length;
+			const v = Math.min(100, Math.round(da / gesamt * 100)), text = document.getElementById('laden-text');
+			if (text) {
+				document.getElementById('laden-balken').style.width = v + '%';
+				text.textContent = v < 100 ? v + ' % geladen' : 'Gleich geht es los …';
+			}
+		}
+	}
 	window.fetch = async function (was, wie) {
+		if (typeof was === 'string' && was.endsWith('index.pck')) return new Response(await laden(was));
 		if (typeof was !== 'string' || !was.endsWith('index.wasm')) return holen(was, wie);
-		const teile = await Promise.all(['index.wasm.1.bin', 'index.wasm.2.bin'].map(async function (n) {
-			const r = await holen(n);
-			if (!r.ok) throw new Error('Laden fehlgeschlagen: ' + n);
-			return r.arrayBuffer();
-		}));
+		const teile = await Promise.all(['index.wasm.1.bin', 'index.wasm.2.bin'].map(laden));
 		return new Response(new Blob(teile).stream().pipeThrough(new DecompressionStream('gzip')), { headers: { 'Content-Type': 'application/wasm' } });
 	};
 })();
